@@ -37,6 +37,14 @@ Then open:
 http://127.0.0.1:8888
 ```
 
+## Location Monitor
+
+The live location alert app is available at:
+
+```text
+http://127.0.0.1:8888/location-monitor.html
+```
+
 ## Setup Notes
 
 Replace `REPLACE_WITH_YOUR_WHATSAPP_NUMBER` in `index.html` with your WhatsApp number, including country code.
