@@ -1,0 +1,1168 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<meta name="description" content="Live location monitor that alerts when GPS updates stop or movement pauses." />
+<title>Live Location Watch</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; }
+  * { margin: 0; }
+
+  :root {
+    --bg: #f6f3ec;
+    --surface: #fffefa;
+    --surface-strong: #fff8e8;
+    --ink: #17201c;
+    --muted: #66716b;
+    --line: #ddd6c8;
+    --green: #23735a;
+    --green-soft: #dff1e9;
+    --amber: #bd7a17;
+    --amber-soft: #fff0cc;
+    --red: #b42335;
+    --red-soft: #ffe2e7;
+    --blue: #276b8f;
+    --blue-soft: #dceef6;
+    --violet: #6952a6;
+    --shadow: 0 24px 70px rgba(23, 32, 28, 0.12);
+    --radius: 8px;
+  }
+
+  body {
+    min-height: 100vh;
+    background:
+      linear-gradient(120deg, rgba(223, 241, 233, 0.9), transparent 34%),
+      linear-gradient(210deg, rgba(220, 238, 246, 0.85), transparent 42%),
+      var(--bg);
+    color: var(--ink);
+    font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  }
+
+  button, input { font: inherit; }
+  button { cursor: pointer; }
+  [hidden] { display: none !important; }
+
+  .shell {
+    width: min(1180px, calc(100% - 32px));
+    margin: 0 auto;
+    padding: 24px 0 34px;
+  }
+
+  .topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 14px 0 22px;
+  }
+
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-width: 0;
+  }
+
+  .brand-mark {
+    width: 42px;
+    height: 42px;
+    border-radius: var(--radius);
+    display: grid;
+    place-items: center;
+    background: var(--ink);
+    color: white;
+    font-weight: 900;
+    letter-spacing: 0;
+  }
+
+  .brand h1 {
+    font-size: clamp(1.35rem, 3vw, 2rem);
+    line-height: 1.05;
+    letter-spacing: 0;
+  }
+
+  .brand p {
+    margin-top: 4px;
+    color: var(--muted);
+    font-size: 0.95rem;
+  }
+
+  .status-pill {
+    min-height: 42px;
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    padding: 0 14px;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    background: rgba(255, 254, 250, 0.72);
+    color: var(--muted);
+    font-weight: 800;
+    white-space: nowrap;
+    box-shadow: 0 10px 30px rgba(23, 32, 28, 0.06);
+  }
+
+  .status-dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: var(--muted);
+    box-shadow: 0 0 0 6px rgba(102, 113, 107, 0.14);
+  }
+
+  .status-pill[data-state="live"] .status-dot {
+    background: var(--green);
+    box-shadow: 0 0 0 6px rgba(35, 115, 90, 0.16);
+  }
+
+  .status-pill[data-state="warning"] .status-dot {
+    background: var(--amber);
+    box-shadow: 0 0 0 6px rgba(189, 122, 23, 0.18);
+  }
+
+  .status-pill[data-state="alert"] .status-dot {
+    background: var(--red);
+    box-shadow: 0 0 0 6px rgba(180, 35, 53, 0.18);
+  }
+
+  .alert-banner {
+    margin-bottom: 16px;
+    border: 1px solid rgba(180, 35, 53, 0.28);
+    border-radius: var(--radius);
+    background: var(--red-soft);
+    color: #721320;
+    box-shadow: 0 16px 40px rgba(180, 35, 53, 0.12);
+  }
+
+  .alert-banner__content {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    padding: 14px 16px;
+  }
+
+  .alert-banner strong {
+    display: block;
+    margin-bottom: 2px;
+    font-size: 0.95rem;
+  }
+
+  .alert-banner p {
+    color: #7d2430;
+    font-size: 0.92rem;
+  }
+
+  .app-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1.15fr) minmax(310px, 0.85fr);
+    gap: 18px;
+    align-items: stretch;
+  }
+
+  .panel {
+    background: rgba(255, 254, 250, 0.82);
+    border: 1px solid rgba(221, 214, 200, 0.9);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow);
+  }
+
+  .monitor {
+    min-height: 620px;
+    display: grid;
+    grid-template-rows: auto minmax(280px, 1fr) auto;
+    overflow: hidden;
+  }
+
+  .panel-head,
+  .settings-head,
+  .log-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    padding: 18px;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .panel-title {
+    display: grid;
+    gap: 4px;
+  }
+
+  .panel-title h2,
+  .settings-head h2,
+  .log-head h2 {
+    font-size: 1.05rem;
+    letter-spacing: 0;
+  }
+
+  .panel-title p,
+  .settings-head p,
+  .log-head p {
+    color: var(--muted);
+    font-size: 0.9rem;
+  }
+
+  .controls {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    justify-content: flex-end;
+  }
+
+  .btn {
+    min-height: 42px;
+    border: 1px solid transparent;
+    border-radius: 999px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    padding: 0 15px;
+    color: var(--ink);
+    background: var(--surface);
+    font-weight: 850;
+    line-height: 1;
+    transition: transform 0.18s ease, background 0.18s ease, border-color 0.18s ease;
+  }
+
+  .btn:hover { transform: translateY(-1px); }
+  .btn:disabled {
+    cursor: not-allowed;
+    opacity: 0.52;
+    transform: none;
+  }
+
+  .btn-primary {
+    background: var(--green);
+    color: white;
+    border-color: var(--green);
+  }
+
+  .btn-danger {
+    background: var(--red);
+    color: white;
+    border-color: var(--red);
+  }
+
+  .btn-quiet {
+    background: transparent;
+    border-color: var(--line);
+  }
+
+  .btn-blue {
+    background: var(--blue-soft);
+    border-color: #b9d7e4;
+    color: #164963;
+  }
+
+  .map-stage {
+    position: relative;
+    min-height: 340px;
+    overflow: hidden;
+    background:
+      linear-gradient(rgba(255, 254, 250, 0.7), rgba(255, 254, 250, 0.7)),
+      repeating-linear-gradient(0deg, transparent 0 38px, rgba(35, 115, 90, 0.12) 38px 39px),
+      repeating-linear-gradient(90deg, transparent 0 38px, rgba(39, 107, 143, 0.12) 38px 39px),
+      var(--surface-strong);
+  }
+
+  .route-line {
+    position: absolute;
+    inset: 12%;
+    border: 2px dashed rgba(39, 107, 143, 0.35);
+    border-radius: 45% 55% 52% 48%;
+    transform: rotate(-8deg);
+  }
+
+  .pulse {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: clamp(170px, 32vw, 310px);
+    aspect-ratio: 1;
+    border-radius: 50%;
+    transform: translate(-50%, -50%);
+    border: 1px solid rgba(35, 115, 90, 0.24);
+    background: radial-gradient(circle, rgba(35, 115, 90, 0.22) 0 7%, rgba(35, 115, 90, 0.1) 8% 34%, transparent 35% 100%);
+  }
+
+  .pulse::before,
+  .pulse::after {
+    content: "";
+    position: absolute;
+    inset: 16%;
+    border-radius: 50%;
+    border: 1px solid rgba(35, 115, 90, 0.25);
+  }
+
+  .pulse::after { inset: 32%; }
+
+  .locator {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 22px;
+    height: 22px;
+    border: 4px solid white;
+    border-radius: 50%;
+    transform: translate(-50%, -50%);
+    background: var(--green);
+    box-shadow: 0 10px 34px rgba(35, 115, 90, 0.5);
+  }
+
+  .locator[data-state="alert"] {
+    background: var(--red);
+    box-shadow: 0 10px 34px rgba(180, 35, 53, 0.5);
+  }
+
+  .locator[data-state="warning"] {
+    background: var(--amber);
+    box-shadow: 0 10px 34px rgba(189, 122, 23, 0.45);
+  }
+
+  .map-caption {
+    position: absolute;
+    left: 18px;
+    right: 18px;
+    bottom: 18px;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  .metric {
+    min-height: 84px;
+    padding: 14px;
+    border: 1px solid rgba(221, 214, 200, 0.84);
+    border-radius: var(--radius);
+    background: rgba(255, 254, 250, 0.82);
+    backdrop-filter: blur(8px);
+  }
+
+  .metric span {
+    display: block;
+    color: var(--muted);
+    font-size: 0.78rem;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+  }
+
+  .metric strong {
+    display: block;
+    margin-top: 8px;
+    font-size: clamp(1.25rem, 3vw, 2rem);
+    line-height: 1;
+    word-break: break-word;
+  }
+
+  .readout {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 1px;
+    background: var(--line);
+    border-top: 1px solid var(--line);
+  }
+
+  .readout-item {
+    min-height: 104px;
+    padding: 16px;
+    background: rgba(255, 254, 250, 0.9);
+    display: grid;
+    align-content: center;
+    gap: 9px;
+  }
+
+  .readout-item span {
+    color: var(--muted);
+    font-size: 0.76rem;
+    font-weight: 850;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+  }
+
+  .readout-item strong {
+    font-size: clamp(0.98rem, 1.4vw, 1.18rem);
+    line-height: 1.2;
+    letter-spacing: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .side {
+    display: grid;
+    grid-template-rows: auto minmax(270px, 1fr);
+    gap: 18px;
+  }
+
+  .settings {
+    overflow: hidden;
+  }
+
+  .settings-body {
+    display: grid;
+    gap: 14px;
+    padding: 18px;
+  }
+
+  .field-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+
+  .field {
+    display: grid;
+    gap: 8px;
+  }
+
+  .field label,
+  .switch span {
+    color: var(--muted);
+    font-size: 0.82rem;
+    font-weight: 850;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+  }
+
+  .field input {
+    width: 100%;
+    min-height: 44px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    background: var(--surface);
+    color: var(--ink);
+    padding: 0 12px;
+    font-weight: 780;
+  }
+
+  .switch-row {
+    display: grid;
+    gap: 10px;
+  }
+
+  .switch {
+    min-height: 48px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    padding: 10px 12px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    background: rgba(255, 254, 250, 0.76);
+  }
+
+  .switch input {
+    appearance: none;
+    width: 48px;
+    height: 28px;
+    border-radius: 999px;
+    background: #c8c1b5;
+    position: relative;
+    flex: 0 0 auto;
+    transition: background 0.18s ease;
+  }
+
+  .switch input::after {
+    content: "";
+    position: absolute;
+    width: 22px;
+    height: 22px;
+    left: 3px;
+    top: 3px;
+    border-radius: 50%;
+    background: white;
+    box-shadow: 0 3px 10px rgba(23, 32, 28, 0.18);
+    transition: transform 0.18s ease;
+  }
+
+  .switch input:checked { background: var(--green); }
+  .switch input:checked::after { transform: translateX(20px); }
+
+  .actions-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+
+  .log {
+    overflow: hidden;
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+
+  .log-list {
+    max-height: 380px;
+    overflow: auto;
+    padding: 10px 18px 18px;
+    list-style: none;
+  }
+
+  .log-list li {
+    display: grid;
+    grid-template-columns: 82px minmax(0, 1fr);
+    gap: 12px;
+    padding: 12px 0;
+    border-bottom: 1px solid var(--line);
+    color: var(--muted);
+    font-size: 0.94rem;
+  }
+
+  .log-list time {
+    color: var(--ink);
+    font-weight: 850;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .empty-log {
+    padding: 18px;
+    color: var(--muted);
+  }
+
+  .footer-note {
+    margin-top: 16px;
+    color: var(--muted);
+    font-size: 0.88rem;
+    line-height: 1.5;
+  }
+
+  @media (max-width: 920px) {
+    .topbar,
+    .panel-head,
+    .settings-head,
+    .log-head {
+      align-items: flex-start;
+      flex-direction: column;
+    }
+
+    .status-pill,
+    .controls {
+      width: 100%;
+    }
+
+    .controls .btn,
+    .actions-row .btn {
+      flex: 1 1 150px;
+    }
+
+    .app-grid {
+      grid-template-columns: 1fr;
+    }
+
+    .monitor {
+      min-height: 560px;
+    }
+  }
+
+  @media (max-width: 680px) {
+    .shell {
+      width: min(100% - 22px, 1180px);
+      padding-top: 14px;
+    }
+
+    .brand {
+      align-items: flex-start;
+    }
+
+    .brand-mark {
+      width: 38px;
+      height: 38px;
+    }
+
+    .map-stage {
+      min-height: 430px;
+    }
+
+    .map-caption,
+    .readout,
+    .field-grid {
+      grid-template-columns: 1fr;
+    }
+
+    .readout-item,
+    .metric {
+      min-height: auto;
+    }
+
+    .log-list {
+      max-height: 320px;
+    }
+  }
+</style>
+</head>
+<body>
+<main class="shell">
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-mark" aria-hidden="true">LW</div>
+      <div>
+        <h1>Live Location Watch</h1>
+        <p>GPS signal and stop monitor</p>
+      </div>
+    </div>
+    <div class="status-pill" id="statusPill" data-state="idle" role="status" aria-live="polite">
+      <span class="status-dot" aria-hidden="true"></span>
+      <span id="statusText">Idle</span>
+    </div>
+  </header>
+
+  <section class="alert-banner" id="alertBanner" hidden aria-live="assertive">
+    <div class="alert-banner__content">
+      <div>
+        <strong id="alertTitle">Alert</strong>
+        <p id="alertBody">Location needs attention.</p>
+      </div>
+      <button class="btn btn-danger" type="button" id="dismissAlert">Dismiss</button>
+    </div>
+  </section>
+
+  <section class="app-grid" aria-label="Live location monitor">
+    <article class="panel monitor">
+      <div class="panel-head">
+        <div class="panel-title">
+          <h2>Monitor</h2>
+          <p id="monitorSubhead">Waiting for live location</p>
+        </div>
+        <div class="controls">
+          <button class="btn btn-primary" type="button" id="startBtn">Start Live Tracking</button>
+          <button class="btn btn-danger" type="button" id="stopBtn" disabled>Stop</button>
+          <button class="btn btn-blue" type="button" id="demoBtn">Run Demo Feed</button>
+        </div>
+      </div>
+
+      <div class="map-stage" aria-label="Location signal display">
+        <div class="route-line" aria-hidden="true"></div>
+        <div class="pulse" aria-hidden="true"></div>
+        <div class="locator" id="locatorDot" data-state="idle" aria-hidden="true"></div>
+        <div class="map-caption">
+          <div class="metric">
+            <span>Freshness</span>
+            <strong id="freshnessMetric">--</strong>
+          </div>
+          <div class="metric">
+            <span>Still For</span>
+            <strong id="stillMetric">--</strong>
+          </div>
+          <div class="metric">
+            <span>Updates</span>
+            <strong id="updatesMetric">0</strong>
+          </div>
+        </div>
+      </div>
+
+      <div class="readout">
+        <div class="readout-item">
+          <span>Latitude</span>
+          <strong id="latValue">--</strong>
+        </div>
+        <div class="readout-item">
+          <span>Longitude</span>
+          <strong id="lonValue">--</strong>
+        </div>
+        <div class="readout-item">
+          <span>Accuracy</span>
+          <strong id="accuracyValue">--</strong>
+        </div>
+        <div class="readout-item">
+          <span>Speed</span>
+          <strong id="speedValue">--</strong>
+        </div>
+      </div>
+    </article>
+
+    <aside class="side">
+      <section class="panel settings">
+        <div class="settings-head">
+          <div>
+            <h2>Alert Settings</h2>
+            <p>Defaults are set to 10 seconds</p>
+          </div>
+        </div>
+        <div class="settings-body">
+          <div class="field-grid">
+            <div class="field">
+              <label for="dropSeconds">Dropped after sec</label>
+              <input id="dropSeconds" type="number" min="3" max="120" value="10" inputmode="numeric" />
+            </div>
+            <div class="field">
+              <label for="stillSeconds">Stopped after sec</label>
+              <input id="stillSeconds" type="number" min="3" max="120" value="10" inputmode="numeric" />
+            </div>
+            <div class="field">
+              <label for="stillMeters">Move threshold m</label>
+              <input id="stillMeters" type="number" min="1" max="100" value="4" inputmode="numeric" />
+            </div>
+            <div class="field">
+              <label for="accuracyLimit">Max accuracy m</label>
+              <input id="accuracyLimit" type="number" min="5" max="5000" value="120" inputmode="numeric" />
+            </div>
+          </div>
+
+          <div class="switch-row">
+            <label class="switch">
+              <span>Dropped GPS alert</span>
+              <input id="dropToggle" type="checkbox" checked />
+            </label>
+            <label class="switch">
+              <span>Stopped movement alert</span>
+              <input id="stillToggle" type="checkbox" checked />
+            </label>
+            <label class="switch">
+              <span>Sound and vibration</span>
+              <input id="soundToggle" type="checkbox" checked />
+            </label>
+          </div>
+
+          <div class="actions-row">
+            <button class="btn btn-quiet" type="button" id="notifyBtn">Allow Notifications</button>
+            <button class="btn btn-quiet" type="button" id="testAlertBtn">Test Alert</button>
+            <button class="btn btn-quiet" type="button" id="clearLogBtn">Clear Log</button>
+          </div>
+        </div>
+      </section>
+
+      <section class="panel log">
+        <div class="log-head">
+          <div>
+            <h2>Event Log</h2>
+            <p id="lastUpdateText">No updates yet</p>
+          </div>
+        </div>
+        <ol class="log-list" id="eventLog"></ol>
+        <p class="empty-log" id="emptyLog">No events yet</p>
+      </section>
+    </aside>
+  </section>
+
+  <p class="footer-note">Live GPS works on localhost or HTTPS. Browser notifications depend on permission and device settings.</p>
+</main>
+
+<script>
+(() => {
+  const els = {
+    statusPill: document.querySelector("#statusPill"),
+    statusText: document.querySelector("#statusText"),
+    monitorSubhead: document.querySelector("#monitorSubhead"),
+    startBtn: document.querySelector("#startBtn"),
+    stopBtn: document.querySelector("#stopBtn"),
+    demoBtn: document.querySelector("#demoBtn"),
+    notifyBtn: document.querySelector("#notifyBtn"),
+    testAlertBtn: document.querySelector("#testAlertBtn"),
+    clearLogBtn: document.querySelector("#clearLogBtn"),
+    dismissAlert: document.querySelector("#dismissAlert"),
+    alertBanner: document.querySelector("#alertBanner"),
+    alertTitle: document.querySelector("#alertTitle"),
+    alertBody: document.querySelector("#alertBody"),
+    locatorDot: document.querySelector("#locatorDot"),
+    freshnessMetric: document.querySelector("#freshnessMetric"),
+    stillMetric: document.querySelector("#stillMetric"),
+    updatesMetric: document.querySelector("#updatesMetric"),
+    latValue: document.querySelector("#latValue"),
+    lonValue: document.querySelector("#lonValue"),
+    accuracyValue: document.querySelector("#accuracyValue"),
+    speedValue: document.querySelector("#speedValue"),
+    dropSeconds: document.querySelector("#dropSeconds"),
+    stillSeconds: document.querySelector("#stillSeconds"),
+    stillMeters: document.querySelector("#stillMeters"),
+    accuracyLimit: document.querySelector("#accuracyLimit"),
+    dropToggle: document.querySelector("#dropToggle"),
+    stillToggle: document.querySelector("#stillToggle"),
+    soundToggle: document.querySelector("#soundToggle"),
+    eventLog: document.querySelector("#eventLog"),
+    emptyLog: document.querySelector("#emptyLog"),
+    lastUpdateText: document.querySelector("#lastUpdateText")
+  };
+
+  const state = {
+    watchId: null,
+    timerId: null,
+    demoTimerId: null,
+    audioContext: null,
+    tracking: false,
+    demo: false,
+    updateCount: 0,
+    lastPosition: null,
+    anchorPosition: null,
+    lastUpdateAt: 0,
+    lastMovementAt: 0,
+    dropAlerted: false,
+    stillAlerted: false,
+    lastStatus: "idle"
+  };
+
+  const getSettings = () => ({
+    dropSeconds: clamp(Number(els.dropSeconds.value) || 10, 3, 120),
+    stillSeconds: clamp(Number(els.stillSeconds.value) || 10, 3, 120),
+    stillMeters: clamp(Number(els.stillMeters.value) || 4, 1, 100),
+    accuracyLimit: clamp(Number(els.accuracyLimit.value) || 120, 5, 5000),
+    dropEnabled: els.dropToggle.checked,
+    stillEnabled: els.stillToggle.checked,
+    soundEnabled: els.soundToggle.checked
+  });
+
+  function clamp(value, min, max) {
+    return Math.min(Math.max(value, min), max);
+  }
+
+  function formatSeconds(ms) {
+    if (!ms) return "0s";
+    const seconds = Math.max(0, Math.floor(ms / 1000));
+    if (seconds < 60) return `${seconds}s`;
+    const minutes = Math.floor(seconds / 60);
+    return `${minutes}m ${seconds % 60}s`;
+  }
+
+  function formatCoord(value) {
+    return Number.isFinite(value) ? value.toFixed(6) : "--";
+  }
+
+  function formatSpeed(speed) {
+    if (!Number.isFinite(speed)) return "--";
+    const kmh = speed * 3.6;
+    return `${kmh.toFixed(kmh >= 10 ? 0 : 1)} km/h`;
+  }
+
+  function setStatus(kind, text, subhead) {
+    state.lastStatus = kind;
+    els.statusPill.dataset.state = kind;
+    els.statusText.textContent = text;
+    els.locatorDot.dataset.state = kind;
+    if (subhead) els.monitorSubhead.textContent = subhead;
+  }
+
+  function logEvent(message) {
+    const li = document.createElement("li");
+    const time = document.createElement("time");
+    const text = document.createElement("span");
+    time.textContent = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+    text.textContent = message;
+    li.append(time, text);
+    els.eventLog.prepend(li);
+    while (els.eventLog.children.length > 30) {
+      els.eventLog.lastElementChild.remove();
+    }
+    els.emptyLog.hidden = els.eventLog.children.length > 0;
+  }
+
+  function showAlert(title, body) {
+    els.alertTitle.textContent = title;
+    els.alertBody.textContent = body;
+    els.alertBanner.hidden = false;
+    setStatus("alert", title, body);
+    logEvent(`${title}: ${body}`);
+    notify(title, body);
+  }
+
+  function notify(title, body) {
+    const settings = getSettings();
+    if (settings.soundEnabled) {
+      playAlertTone();
+      if ("vibrate" in navigator) navigator.vibrate([250, 120, 250]);
+    }
+
+    if ("Notification" in window && Notification.permission === "granted") {
+      new Notification(title, {
+        body,
+        tag: "live-location-watch",
+        renotify: true
+      });
+    }
+  }
+
+  function playAlertTone() {
+    try {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return;
+      state.audioContext ||= new AudioCtx();
+      const ctx = state.audioContext;
+      const now = ctx.currentTime;
+      const gain = ctx.createGain();
+      const oscillator = ctx.createOscillator();
+      oscillator.type = "sine";
+      oscillator.frequency.setValueAtTime(720, now);
+      oscillator.frequency.setValueAtTime(520, now + 0.18);
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.exponentialRampToValueAtTime(0.12, now + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.42);
+      oscillator.connect(gain).connect(ctx.destination);
+      oscillator.start(now);
+      oscillator.stop(now + 0.44);
+    } catch (error) {
+      console.warn("Unable to play alert tone", error);
+    }
+  }
+
+  function requestNotificationPermission() {
+    if (!("Notification" in window)) {
+      showAlert("Notifications unavailable", "This browser does not expose notification permission.");
+      return;
+    }
+
+    Notification.requestPermission().then((permission) => {
+      logEvent(`Notification permission: ${permission}`);
+      els.notifyBtn.textContent = permission === "granted" ? "Notifications Allowed" : "Allow Notifications";
+    });
+  }
+
+  function beginTracking({ demo = false } = {}) {
+    resetFeed();
+    state.tracking = true;
+    state.demo = demo;
+    els.startBtn.disabled = true;
+    els.stopBtn.disabled = false;
+    els.demoBtn.disabled = true;
+    setStatus("warning", demo ? "Demo live" : "Starting", demo ? "Demo feed is running" : "Waiting for first GPS fix");
+    logEvent(demo ? "Demo feed started" : "Live tracking started");
+
+    state.timerId = window.setInterval(checkTimers, 250);
+
+    if (demo) {
+      startDemoFeed();
+      return;
+    }
+
+    if (!("geolocation" in navigator)) {
+      handleGeoError({ message: "Geolocation is not available in this browser." });
+      return;
+    }
+
+    state.watchId = navigator.geolocation.watchPosition(handlePosition, handleGeoError, {
+      enableHighAccuracy: true,
+      maximumAge: 0,
+      timeout: 8000
+    });
+  }
+
+  function resetFeed() {
+    stopFeed();
+    state.updateCount = 0;
+    state.lastPosition = null;
+    state.anchorPosition = null;
+    state.lastUpdateAt = 0;
+    state.lastMovementAt = 0;
+    state.dropAlerted = false;
+    state.stillAlerted = false;
+    els.alertBanner.hidden = true;
+    renderPosition();
+  }
+
+  function stopFeed() {
+    if (state.watchId !== null) {
+      navigator.geolocation.clearWatch(state.watchId);
+      state.watchId = null;
+    }
+    if (state.timerId !== null) {
+      window.clearInterval(state.timerId);
+      state.timerId = null;
+    }
+    if (state.demoTimerId !== null) {
+      window.clearInterval(state.demoTimerId);
+      state.demoTimerId = null;
+    }
+    if (state.tracking) logEvent("Tracking stopped");
+    state.tracking = false;
+    state.demo = false;
+    els.startBtn.disabled = false;
+    els.stopBtn.disabled = true;
+    els.demoBtn.disabled = false;
+  }
+
+  function startDemoFeed() {
+    const base = {
+      latitude: 12.9715987,
+      longitude: 77.5945627,
+      accuracy: 14,
+      speed: 1.2
+    };
+    let tick = 0;
+    const push = () => {
+      tick += 1;
+      if (tick > 7 && tick < 15) return;
+      const stopped = tick >= 15;
+      handlePosition({
+        timestamp: Date.now(),
+        coords: {
+          latitude: base.latitude + (stopped ? 0.00005 : tick * 0.000025),
+          longitude: base.longitude + (stopped ? 0.00005 : tick * 0.000018),
+          accuracy: base.accuracy,
+          speed: stopped ? 0 : base.speed,
+          heading: 60
+        }
+      });
+    };
+    push();
+    state.demoTimerId = window.setInterval(push, 2000);
+  }
+
+  function handlePosition(position) {
+    const now = Date.now();
+    const coords = normalizePosition(position);
+    const settings = getSettings();
+    const previous = state.lastPosition;
+    let moved = false;
+    let computedSpeed = coords.speed;
+
+    state.updateCount += 1;
+    state.lastUpdateAt = now;
+    state.dropAlerted = false;
+
+    if (!state.anchorPosition) {
+      state.anchorPosition = coords;
+      state.lastMovementAt = now;
+    } else {
+      const distanceFromAnchor = haversineMeters(state.anchorPosition, coords);
+      const distanceFromPrevious = previous ? haversineMeters(previous, coords) : 0;
+      const secondsFromPrevious = previous ? Math.max(1, (now - previous.receivedAt) / 1000) : 1;
+      computedSpeed = Number.isFinite(coords.speed) ? coords.speed : distanceFromPrevious / secondsFromPrevious;
+
+      if (coords.accuracy <= settings.accuracyLimit && distanceFromAnchor >= settings.stillMeters) {
+        moved = true;
+        state.anchorPosition = coords;
+        state.lastMovementAt = now;
+        state.stillAlerted = false;
+      }
+    }
+
+    state.lastPosition = { ...coords, speed: computedSpeed };
+    renderPosition();
+
+    if (state.updateCount === 1) {
+      setStatus("live", "Live", "Receiving location updates");
+      logEvent("First location update received");
+      return;
+    }
+
+    if (moved) {
+      setStatus("live", "Moving", "Movement detected");
+    } else if (!state.stillAlerted) {
+      setStatus("live", "Live", "Receiving location updates");
+    }
+  }
+
+  function normalizePosition(position) {
+    return {
+      latitude: position.coords.latitude,
+      longitude: position.coords.longitude,
+      accuracy: Number.isFinite(position.coords.accuracy) ? position.coords.accuracy : Infinity,
+      speed: Number.isFinite(position.coords.speed) ? position.coords.speed : NaN,
+      heading: position.coords.heading,
+      sourceTimestamp: position.timestamp || Date.now(),
+      receivedAt: Date.now()
+    };
+  }
+
+  function handleGeoError(error) {
+    const message = error.message || "Live location could not be started.";
+    showAlert("Location unavailable", message);
+    stopFeed();
+  }
+
+  function checkTimers() {
+    if (!state.tracking) return;
+
+    const now = Date.now();
+    const settings = getSettings();
+    const hasUpdate = state.lastUpdateAt > 0;
+
+    if (!hasUpdate) {
+      renderPosition();
+      return;
+    }
+
+    const staleMs = now - state.lastUpdateAt;
+    const stillMs = now - state.lastMovementAt;
+
+    renderPosition();
+
+    if (settings.dropEnabled && staleMs >= settings.dropSeconds * 1000) {
+      if (!state.dropAlerted) {
+        state.dropAlerted = true;
+        showAlert("GPS dropped", `No location update for ${settings.dropSeconds} seconds.`);
+      }
+      return;
+    }
+
+    if (settings.stillEnabled && stillMs >= settings.stillSeconds * 1000 && !state.stillAlerted) {
+      state.stillAlerted = true;
+      showAlert("Movement stopped", `Location has stayed within ${settings.stillMeters} meters for ${settings.stillSeconds} seconds.`);
+    }
+  }
+
+  function renderPosition() {
+    const now = Date.now();
+    const pos = state.lastPosition;
+    const freshMs = state.lastUpdateAt ? now - state.lastUpdateAt : 0;
+    const stillMs = state.lastMovementAt ? now - state.lastMovementAt : 0;
+
+    els.freshnessMetric.textContent = state.lastUpdateAt ? formatSeconds(freshMs) : "--";
+    els.stillMetric.textContent = state.lastMovementAt ? formatSeconds(stillMs) : "--";
+    els.updatesMetric.textContent = String(state.updateCount);
+    els.latValue.textContent = pos ? formatCoord(pos.latitude) : "--";
+    els.lonValue.textContent = pos ? formatCoord(pos.longitude) : "--";
+    els.accuracyValue.textContent = pos && Number.isFinite(pos.accuracy) ? `${Math.round(pos.accuracy)} m` : "--";
+    els.speedValue.textContent = pos ? formatSpeed(pos.speed) : "--";
+    els.lastUpdateText.textContent = state.lastUpdateAt
+      ? `Last update ${formatSeconds(freshMs)} ago`
+      : "No updates yet";
+
+    if (!state.tracking && state.updateCount === 0) {
+      setStatus("idle", "Idle", "Waiting for live location");
+    }
+  }
+
+  function haversineMeters(a, b) {
+    const earthRadius = 6371000;
+    const lat1 = toRadians(a.latitude);
+    const lat2 = toRadians(b.latitude);
+    const dLat = toRadians(b.latitude - a.latitude);
+    const dLon = toRadians(b.longitude - a.longitude);
+    const sinLat = Math.sin(dLat / 2);
+    const sinLon = Math.sin(dLon / 2);
+    const h = sinLat * sinLat + Math.cos(lat1) * Math.cos(lat2) * sinLon * sinLon;
+    return 2 * earthRadius * Math.atan2(Math.sqrt(h), Math.sqrt(1 - h));
+  }
+
+  function toRadians(degrees) {
+    return degrees * Math.PI / 180;
+  }
+
+  els.startBtn.addEventListener("click", () => beginTracking());
+  els.demoBtn.addEventListener("click", () => beginTracking({ demo: true }));
+  els.stopBtn.addEventListener("click", () => {
+    stopFeed();
+    setStatus("idle", "Idle", state.updateCount ? "Tracking stopped" : "Waiting for live location");
+  });
+  els.notifyBtn.addEventListener("click", requestNotificationPermission);
+  els.testAlertBtn.addEventListener("click", () => showAlert("Test alert", "This is what the 10-second notification looks like."));
+  els.clearLogBtn.addEventListener("click", () => {
+    els.eventLog.replaceChildren();
+    els.emptyLog.hidden = false;
+  });
+  els.dismissAlert.addEventListener("click", () => {
+    els.alertBanner.hidden = true;
+    if (state.tracking) setStatus("live", "Live", "Receiving location updates");
+  });
+
+  for (const input of [els.dropSeconds, els.stillSeconds, els.stillMeters, els.accuracyLimit]) {
+    input.addEventListener("change", () => {
+      const settings = getSettings();
+      els.dropSeconds.value = settings.dropSeconds;
+      els.stillSeconds.value = settings.stillSeconds;
+      els.stillMeters.value = settings.stillMeters;
+      els.accuracyLimit.value = settings.accuracyLimit;
+      logEvent("Alert settings updated");
+    });
+  }
+
+  if ("Notification" in window && Notification.permission === "granted") {
+    els.notifyBtn.textContent = "Notifications Allowed";
+  }
+
+  renderPosition();
+})();
+</script>
+</body>
+</html>
